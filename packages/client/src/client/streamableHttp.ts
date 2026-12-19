@@ -1051,15 +1051,14 @@ export class StreamableHTTPClientTransport implements Transport {
             const types = [...(userAccept?.split(',').map(s => s.trim().toLowerCase()) ?? []), 'application/json', 'text/event-stream'];
             headers.set('accept', [...new Set(types)].join(', '));
 
-            // Per-request abort: when the caller supplies a request-scoped
-            // signal (the `subscriptions/listen` driver), aborting it cancels
-            // this POST and its SSE response stream without closing the
-            // transport.
-            const transportSignal = this._abortController?.signal;
-            const signal =
-                options?.requestSignal !== undefined && transportSignal !== undefined
-                    ? anySignal(transportSignal, options.requestSignal)
-                    : (options?.requestSignal ?? transportSignal);
+            // Only the caller's request-scoped signal may cancel this POST.
+            // The transport-wide AbortController is reserved for the SSE GET
+            // stream and reconnection gating: passing it to POST means close()
+            // aborts otherwise-successful 200 OK requests, which Undici/OpenTelemetry
+            // reports as UND_ERR_ABORTED (issue #1231). The `subscriptions/listen`
+            // driver still supplies `requestSignal` to cancel only its own POST
+            // and SSE response stream without closing the whole transport.
+            const signal = options?.requestSignal;
             const init = {
                 ...this._requestInit,
                 method: 'POST',
