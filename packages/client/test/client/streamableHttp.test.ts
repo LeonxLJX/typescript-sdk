@@ -62,6 +62,25 @@ describe('StreamableHTTPClientTransport', () => {
         );
     });
 
+    it('does not attach the transport AbortController to POST requests (issue #1231)', async () => {
+        // close() must not abort a POST that already returned 200 OK; sharing the
+        // transport-wide signal makes Undici/OpenTelemetry report UND_ERR_ABORTED.
+        let capturedSignal: AbortSignal | undefined;
+        (globalThis.fetch as Mock).mockImplementationOnce((_url: unknown, init?: RequestInit) => {
+            capturedSignal = init?.signal ?? undefined;
+            return Promise.resolve({ ok: true, status: 202, headers: new Headers() });
+        });
+
+        await transport.send({
+            jsonrpc: '2.0',
+            method: 'test',
+            params: {},
+            id: 'post-signal-id'
+        } as JSONRPCMessage);
+
+        expect(capturedSignal).toBeUndefined();
+    });
+
     it('should send batch messages', async () => {
         const messages: JSONRPCMessage[] = [
             { jsonrpc: '2.0', method: 'test1', params: {}, id: 'id1' },
